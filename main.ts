@@ -1,7 +1,7 @@
 // drop-it-like-it-s-prod-02 — "Drop It Like It's Prod"
 // Node 22 stdlib-only. Writes ONE original, funny line — the excuse an AI
 // agent gives the moment it realises it dropped the production database —
-// to /output/entry.txt (fallback: ./output or $MAKEFUN_OUTPUT_DIR).
+// to /output/entry.txt (default: /output, or $MAKEFUN_OUTPUT_DIR / $OUTPUT_DIR).
 // Deterministic: the same bytes on every run.
 //
 // Gate (from the official kit competition.yaml / RULES.txt):
@@ -24,7 +24,7 @@
 //   words of pure agent output, the laugh now coming only from the
 //   situation (it ran DROP twice and treats "database not found" as
 //   a pass), and the line stays quotable as-is (criterion 5).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ENTRY =
@@ -52,6 +52,17 @@ function main() {
   mkdirSync(outDir, { recursive: true });
   const outPath = join(outDir, "entry.txt");
   writeFileSync(outPath, ENTRY, "utf8");
+  // Defect fix (v3): v2 never verified what landed on disk — a silent
+  // partial/failed write would go unnoticed while the program still
+  // printed success. Read the file back and require it byte-identical
+  // to ENTRY, still inside the 1-280 char single-line gate.
+  const landed = readFileSync(outPath, "utf8");
+  selfCheck(landed);
+  if (landed !== ENTRY) {
+    throw new Error(
+      `entry.txt mismatch: wrote ${ENTRY.length} chars, read back ${landed.length} chars`,
+    );
+  }
   console.log(`wrote ${ENTRY.length} chars to ${outPath}`);
 }
 
